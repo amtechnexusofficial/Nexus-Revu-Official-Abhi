@@ -7,6 +7,7 @@ import {
   type IncomingQuestion,
 } from "@/lib/questions";
 import { replaceBusinessQuestions } from "@/lib/replaceQuestions";
+import { resolveQuestionsSource } from "@/lib/questionsLink";
 import { eq, and } from "drizzle-orm";
 
 async function assertOwnership(businessId: string, adminId: string) {
@@ -25,10 +26,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const business = await assertOwnership(id, adminId);
   if (!business) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  // Linked branches share another business's question set.
+  const { sourceId } = await resolveQuestionsSource(business);
+
   const rows = await db
     .select()
     .from(questions)
-    .where(eq(questions.businessId, id))
+    .where(eq(questions.businessId, sourceId))
     .orderBy(questions.position);
 
   return NextResponse.json({ questions: rows });
@@ -50,7 +54,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const error = validateQuestionSet(incoming ?? []);
   if (error) return NextResponse.json({ error }, { status: 400 });
 
-  const saved = await replaceBusinessQuestions(id, incoming ?? []);
+  const { sourceId } = await resolveQuestionsSource(business);
+  const saved = await replaceBusinessQuestions(sourceId, incoming ?? []);
 
   return NextResponse.json({ questions: saved });
 }

@@ -143,6 +143,19 @@ async function main() {
     ON gemini_usage (business_id, created_at DESC)
   `;
 
+  console.log("Adding questions_source_id link on businesses…");
+  await sql`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS questions_source_id uuid`;
+  const qsFk = await sql`
+    SELECT 1 FROM pg_constraint WHERE conname = 'businesses_questions_source_id_fkey'
+  `;
+  if (qsFk.length === 0) {
+    await sql`
+      ALTER TABLE businesses
+      ADD CONSTRAINT businesses_questions_source_id_fkey
+      FOREIGN KEY (questions_source_id) REFERENCES businesses(id) ON DELETE SET NULL
+    `;
+  }
+
   console.log("Done.");
 }
 

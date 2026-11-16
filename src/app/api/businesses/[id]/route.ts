@@ -5,6 +5,11 @@ import { getSessionAdminId } from "@/lib/auth";
 import { normalizeLogoUrl } from "@/lib/logoValidation";
 import { normalizeBusinessDetails, validateBusinessDetails } from "@/lib/businessValidation";
 import { normalizeBillingMode, normalizeRazorpayYearlyAmount } from "@/lib/billing";
+import {
+  listLinkedBranchNames,
+  questionsLinkError,
+  resolveQuestionsSource,
+} from "@/lib/questionsLink";
 import { nanoid } from "nanoid";
 import { eq, and } from "drizzle-orm";
 
@@ -36,7 +41,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const business = await ensureManageToken(row);
-  return NextResponse.json({ business });
+  const { sourceName, linked } = await resolveQuestionsSource(business);
+  const linkedBranchNames = await listLinkedBranchNames(business.id);
+  return NextResponse.json({
+    business,
+    questionsSourceName: linked ? sourceName : null,
+    linkedBranchNames,
+  });
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -67,6 +78,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (body.razorpayYearlyAmount !== undefined) {
       patch.razorpayYearlyAmount = normalizeRazorpayYearlyAmount(body.razorpayYearlyAmount);
     }
+    if (body.questionsSourceId !== undefined) {
+      const sourceId =
+        typeof body.questionsSourceId === "string" && body.questionsSourceId.trim()
+          ? body.questionsSourceId.trim()
+          : null;
+      const linkError = await questionsLinkError(id, adminId, sourceId);
+      if (linkError) return NextResponse.json({ error: linkError }, { status: 400 });
+      patch.questionsSourceId = sourceId;
+    }
     if (Object.keys(patch).length === 0) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }
@@ -90,6 +110,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     enabled,
     billingMode,
     razorpayYearlyAmount,
+    questionsSourceId,
   } = body;
 
   const validationError = validateBusinessDetails({
@@ -124,6 +145,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     normalizedLogo = logo;
   }
 
+  let normalizedSourceId: string | null | undefined = undefined;
+  if (questionsSourceId !== undefined) {
+    normalizedSourceId =
+      typeof questionsSourceId === "string" && questionsSourceId.trim()
+        ? questionsSourceId.trim()
+        : null;
+    const linkError = await questionsLinkError(id, adminId, normalizedSourceId);
+    if (linkError) return NextResponse.json({ error: linkError }, { status: 400 });
+  }
+
   const mode =
     billingMode !== undefined ? normalizeBillingMode(billingMode) : normalizeBillingMode(existing.billingMode);
   const yearlyAmount =
@@ -143,6 +174,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       googlePlaceId: details.googlePlaceId,
       whatsappNumber: details.whatsappNumber,
       ...(typeof enabled === "boolean" && { enabled }),
+      ...(normalizedSourceId !== undefined && { questionsSourceId: normalizedSourceId }),
       ...(billingMode !== undefined && { billingMode: mode }),
       ...(billingMode !== undefined || razorpayYearlyAmount !== undefined
         ? { razorpayYearlyAmount: yearlyAmount }

@@ -1,5 +1,6 @@
 import { db } from "@/db";
 import { businesses, questions } from "@/db/schema";
+import { resolveQuestionsSource } from "@/lib/questionsLink";
 import { and, eq } from "drizzle-orm";
 import type { QuestionType } from "@/lib/questionTypes";
 
@@ -32,40 +33,55 @@ export async function loadBusinessQuestionPool(slug: string) {
   const cached = questionsCache.get(slug);
   if (cached && cached.expiresAt > Date.now()) return cached;
 
-  const rows = await db
+  const [business] = await db
     .select({
-      business: {
-        id: businesses.id,
-        name: businesses.name,
-        slug: businesses.slug,
-        logoUrl: businesses.logoUrl,
-        enabled: businesses.enabled,
-        billingMode: businesses.billingMode,
-        razorpaySubscriptionStatus: businesses.razorpaySubscriptionStatus,
-        paidUntil: businesses.paidUntil,
-      },
-      question: {
-        id: questions.id,
-        text: questions.text,
-        type: questions.type,
-        options: questions.options,
-        alwaysAsk: questions.alwaysAsk,
-      },
+      id: businesses.id,
+      name: businesses.name,
+      slug: businesses.slug,
+      logoUrl: businesses.logoUrl,
+      enabled: businesses.enabled,
+      billingMode: businesses.billingMode,
+      razorpaySubscriptionStatus: businesses.razorpaySubscriptionStatus,
+      paidUntil: businesses.paidUntil,
+      questionsSourceId: businesses.questionsSourceId,
     })
     .from(businesses)
-    .leftJoin(
-      questions,
-      and(eq(questions.businessId, businesses.id), eq(questions.active, true))
-    )
-    .where(eq(businesses.slug, slug));
+    .where(eq(businesses.slug, slug))
+    .limit(1);
 
-  const business = rows[0]?.business;
   if (!business) return null;
 
-  const pool = rows
-    .map((row) => row.question)
-    .filter((question): question is ReviewQuestionPoolRow => question?.id != null);
-  const entry = { expiresAt: Date.now() + QUESTIONS_CACHE_TTL_MS, business, pool };
+  // Branches may share a parent's question set — resolve the link first.
+  const { sourceId } = await resolveQuestionsSource(business);
+
+  const poolRows = await db
+    .select({
+      id: questions.id,
+      text: questions.text,
+      type: questions.type,
+      options: questions.options,
+      alwaysAsk: questions.alwaysAsk,
+    })
+    .from(questions)
+    .where(and(eq(questions.businessId, sourceId), eq(questions.active, true)))
+    .orderBy(questions.position);
+
+  const pool: ReviewQuestionPoolRow[] = poolRows.map((q) => ({
+    ...q,
+    type: q.type as QuestionType,
+  }));
+
+  const businessInfo: ReviewQuestionBusiness = {
+    id: business.id,
+    name: business.name,
+    slug: business.slug,
+    logoUrl: business.logoUrl,
+    enabled: business.enabled,
+    billingMode: business.billingMode,
+    razorpaySubscriptionStatus: business.razorpaySubscriptionStatus,
+    paidUntil: business.paidUntil,
+  };
+  const entry = { expiresAt: Date.now() + QUESTIONS_CACHE_TTL_MS, business: businessInfo, pool };
   questionsCache.set(slug, entry);
   return entry;
 }

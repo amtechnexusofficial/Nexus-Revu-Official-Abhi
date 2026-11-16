@@ -7,6 +7,7 @@ import {
   boolean,
   jsonb,
   numeric,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // The AM Technexus / agency login. One admin can manage many client businesses.
@@ -26,6 +27,12 @@ export const businesses = pgTable("businesses", {
   slug: text("slug").notNull().unique(), // used in the customer-facing QR URL: /r/[slug]
   // Secret token for the business-facing "manage questions" QR: /q/[manageToken]
   manageToken: text("manage_token").unique(),
+  // When set (branches of one customer), this business shares that business's
+  // question set — customer flow and /q edits resolve to it.
+  questionsSourceId: uuid("questions_source_id").references(
+    (): AnyPgColumn => businesses.id,
+    { onDelete: "set null" }
+  ),
   name: text("name").notNull(),
   address: text("address"),
   category: text("category"),

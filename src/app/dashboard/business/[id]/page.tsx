@@ -21,6 +21,7 @@ type Business = {
   whatsappNumber: string | null;
   slug: string;
   manageToken?: string | null;
+  questionsSourceId?: string | null;
   enabled: boolean;
   billingMode: "manual" | "razorpay";
   razorpayYearlyAmount?: number | null;
@@ -76,9 +77,12 @@ export default function BusinessDetailPage({
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [togglingEnabled, setTogglingEnabled] = useState(false);
   const [copyFromId, setCopyFromId] = useState("");
-  const [copyOptions, setCopyOptions] = useState<{ id: string; name: string }[]>([]);
+  const [businessOptions, setBusinessOptions] = useState<{ id: string; name: string }[]>([]);
   const [copyingFrom, setCopyingFrom] = useState(false);
   const [copyHint, setCopyHint] = useState<string | null>(null);
+  const [questionsSourceId, setQuestionsSourceId] = useState("");
+  const [questionsSourceName, setQuestionsSourceName] = useState<string | null>(null);
+  const [linkedBranchNames, setLinkedBranchNames] = useState<string[]>([]);
 
   const [reviewQrDataUrl, setReviewQrDataUrl] = useState<string | null>(null);
   const [reviewUrl, setReviewUrl] = useState<string | null>(null);
@@ -140,12 +144,11 @@ export default function BusinessDetailPage({
   }
 
   useEffect(() => {
-    if (!isNew) return;
     fetch("/api/businesses")
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (!r.ok) return;
-        setCopyOptions(
+        setBusinessOptions(
           (data.businesses ?? []).map((b: { id: string; name: string }) => ({
             id: b.id,
             name: b.name,
@@ -153,9 +156,9 @@ export default function BusinessDetailPage({
         );
       })
       .catch(() => {
-        // ignore — copy is optional
+        // ignore — copy/link pickers are optional
       });
-  }, [isNew]);
+  }, []);
 
   useEffect(() => {
     if (isNew) return;
@@ -168,6 +171,9 @@ export default function BusinessDetailPage({
         if (cancelled) return;
         const biz = data.business as Business;
         setBusiness(biz);
+        setQuestionsSourceId(biz.questionsSourceId ?? "");
+        setQuestionsSourceName(data.questionsSourceName ?? null);
+        setLinkedBranchNames(data.linkedBranchNames ?? []);
         setName(biz.name ?? "");
         setAddress(biz.address ?? "");
         setCategory(biz.category ?? "");
@@ -323,6 +329,7 @@ export default function BusinessDetailPage({
       whatsappNumber,
       billingMode,
       razorpayYearlyAmount: billingMode === "razorpay" ? razorpayYearlyAmount : undefined,
+      ...(isNew ? {} : { questionsSourceId: questionsSourceId || null }),
       ...(isNew && copyFromId ? { copyFromBusinessId: copyFromId } : {}),
     };
 
@@ -355,6 +362,7 @@ export default function BusinessDetailPage({
       return;
     }
     setBusiness(data.business);
+    setQuestionsSourceId(data.business.questionsSourceId ?? "");
     setBillingMode(data.business.billingMode === "razorpay" ? "razorpay" : "manual");
     setRazorpayYearlyAmount(data.business.razorpayYearlyAmount === 1500 ? 1500 : 2500);
     const urls = urlsFromBusiness(data.business);
@@ -505,7 +513,7 @@ export default function BusinessDetailPage({
 
       {tab === "details" && (
         <form onSubmit={handleSaveDetails} className="card flex flex-col gap-4">
-          {isNew && copyOptions.length > 0 && (
+          {isNew && businessOptions.length > 0 && (
             <div>
               <label className="mb-1 block text-sm font-medium text-ink/80">
                 Copy from existing business
@@ -517,7 +525,7 @@ export default function BusinessDetailPage({
                 onChange={(e) => void handleCopyFromChange(e.target.value)}
               >
                 <option value="">Start blank</option>
-                {copyOptions.map((b) => (
+                {businessOptions.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>
@@ -760,6 +768,31 @@ export default function BusinessDetailPage({
               WhatsApp button so they can reach management directly before posting on Google.
             </p>
           </div>
+          {!isNew && businessOptions.some((b) => b.id !== id) && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-ink/80">
+                Share questions with
+              </label>
+              <select
+                className="input"
+                value={questionsSourceId}
+                onChange={(e) => setQuestionsSourceId(e.target.value)}
+              >
+                <option value="">This business (own questions)</option>
+                {businessOptions
+                  .filter((b) => b.id !== id)
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+              </select>
+              <p className="mt-1 text-xs text-ink/50">
+                For branches of one customer: linked businesses share the source&apos;s question
+                set — customers see it on the scan page, and edits update it everywhere.
+              </p>
+            </div>
+          )}
 
           {!isNew && (
             <div className="rounded-card border border-ink/10 bg-ink/[0.02] p-4">
@@ -859,6 +892,22 @@ export default function BusinessDetailPage({
               ? " No questions yet — scanning lets them add the first one."
               : ` Currently ${questionCount} question${questionCount === 1 ? "" : "s"} saved.`}
           </p>
+          {(questionsSourceName ||
+            businessOptions.some((b) => b.id === questionsSourceId)) && (
+            <p className="max-w-md text-xs text-ink/55">
+              Questions are shared with{" "}
+              <span className="font-medium text-ink">
+                {questionsSourceName ??
+                  businessOptions.find((b) => b.id === questionsSourceId)?.name}
+              </span>{" "}
+              — edits via this QR update the shared set.
+            </p>
+          )}
+          {linkedBranchNames.length > 0 && (
+            <p className="max-w-md text-xs text-ink/55">
+              These questions are shared with: {linkedBranchNames.join(", ")}.
+            </p>
+          )}
           <QuestionsQrPreview
             qrDataUrl={manageQrDataUrl}
             businessName={business?.name ?? name}

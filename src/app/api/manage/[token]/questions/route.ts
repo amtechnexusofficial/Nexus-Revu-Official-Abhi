@@ -7,6 +7,11 @@ import {
 } from "@/lib/questions";
 import { billingPublicStatus } from "@/lib/billing";
 import { replaceBusinessQuestions } from "@/lib/replaceQuestions";
+import {
+  listLinkableBusinesses,
+  listLinkedBranchNames,
+  resolveQuestionsSource,
+} from "@/lib/questionsLink";
 import { eq } from "drizzle-orm";
 
 async function loadByToken(token: string) {
@@ -25,11 +30,18 @@ export async function GET(
   const business = await loadByToken(token);
   if (!business) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const rows = await db
-    .select()
-    .from(questions)
-    .where(eq(questions.businessId, business.id))
-    .orderBy(questions.position);
+  // A linked branch reads the shared question set of its source business.
+  const { sourceId, sourceName, linked } = await resolveQuestionsSource(business);
+
+  const [rows, linkableBusinesses, linkedBranchNames] = await Promise.all([
+    db
+      .select()
+      .from(questions)
+      .where(eq(questions.businessId, sourceId))
+      .orderBy(questions.position),
+    listLinkableBusinesses(business.adminId, business.id),
+    listLinkedBranchNames(business.id),
+  ]);
 
   return NextResponse.json({
     business: {
@@ -41,6 +53,10 @@ export async function GET(
       ...billingPublicStatus(business),
     },
     questions: rows,
+    questionsSourceId: business.questionsSourceId,
+    questionsSourceName: linked ? sourceName : null,
+    linkableBusinesses,
+    linkedBranchNames,
   });
 }
 
@@ -56,7 +72,9 @@ export async function PUT(
   const error = validateQuestionSet(incoming ?? []);
   if (error) return NextResponse.json({ error }, { status: 400 });
 
-  const saved = await replaceBusinessQuestions(business.id, incoming ?? []);
+  // Writes go to the shared set when this business is linked to another.
+  const { sourceId } = await resolveQuestionsSource(business);
+  const saved = await replaceBusinessQuestions(sourceId, incoming ?? []);
 
   return NextResponse.json({ questions: saved });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, use } from "react";
+import { useEffect, useRef, useState, use, useCallback } from "react";
 import {
   QuestionEditorRow,
   EMPTY_QUESTION,
@@ -39,38 +39,103 @@ export default function ManageQuestionsPage({
   const [detailsMessage, setDetailsMessage] = useState<string | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [billingMode, setBillingMode] = useState<"manual" | "razorpay">("manual");
+  const [questionsSourceId, setQuestionsSourceId] = useState("");
+  const [questionsSourceName, setQuestionsSourceName] = useState<string | null>(null);
+  const [linkableBusinesses, setLinkableBusinesses] = useState<{ id: string; name: string }[]>([]);
+  const [linkedBranchNames, setLinkedBranchNames] = useState<string[]>([]);
+  const [linkSaving, setLinkSaving] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  const applyQuestionsData = useCallback(
+    (data: {
+      business: {
+        name: string;
+        logoUrl?: string | null;
+        description?: string | null;
+        reviewThemes?: string[] | null;
+        whatsappNumber?: string | null;
+        billingMode?: string | null;
+      };
+      questions?: EditableQuestion[];
+      questionsSourceId?: string | null;
+      questionsSourceName?: string | null;
+      linkableBusinesses?: { id: string; name: string }[];
+      linkedBranchNames?: string[];
+    }) => {
+      setBusinessName(data.business.name);
+      setLogoUrl(data.business.logoUrl ?? "");
+      setDescription(data.business.description ?? "");
+      setReviewThemesText(themesToText(data.business.reviewThemes));
+      setWhatsappNumber(data.business.whatsappNumber ?? "");
+      setBillingMode(data.business.billingMode === "razorpay" ? "razorpay" : "manual");
+      setQuestionsSourceId(data.questionsSourceId ?? "");
+      setQuestionsSourceName(data.questionsSourceName ?? null);
+      setLinkableBusinesses(data.linkableBusinesses ?? []);
+      setLinkedBranchNames(data.linkedBranchNames ?? []);
+      const loaded = (data.questions ?? []).map((q: EditableQuestion) => ({
+        ...EMPTY_QUESTION,
+        ...q,
+        alwaysAsk: Boolean(q.alwaysAsk),
+        active: q.active !== false,
+      }));
+      setQuestions(loaded.length ? loaded : [{ ...EMPTY_QUESTION }]);
+      setExpandedIndex(loaded.length === 0 ? 0 : null);
+      setStep("ready");
+    },
+    []
+  );
 
   useEffect(() => {
+    let cancelled = false;
     fetch(`/api/manage/${encodeURIComponent(token)}/questions`)
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error ?? "Not found");
-        setBusinessName(data.business.name);
-        setLogoUrl(data.business.logoUrl ?? "");
-        setDescription(data.business.description ?? "");
-        setReviewThemesText(themesToText(data.business.reviewThemes));
-        setWhatsappNumber(data.business.whatsappNumber ?? "");
-        setBillingMode(data.business.billingMode === "razorpay" ? "razorpay" : "manual");
-        const loaded = (data.questions ?? []).map(
-          (q: EditableQuestion) => ({
-            ...EMPTY_QUESTION,
-            ...q,
-            alwaysAsk: Boolean(q.alwaysAsk),
-            active: q.active !== false,
-          })
-        );
-        setQuestions(loaded);
-        if (loaded.length === 0) {
-          setQuestions([{ ...EMPTY_QUESTION }]);
-          setExpandedIndex(0);
-        }
-        setStep("ready");
+        if (!cancelled) applyQuestionsData(data);
       })
       .catch((e) => {
-        setErrorMsg(e.message ?? "Something went wrong");
-        setStep("error");
+        if (!cancelled) {
+          setErrorMsg(e.message ?? "Something went wrong");
+          setStep("error");
+        }
       });
-  }, [token]);
+    return () => {
+      cancelled = true;
+    };
+  }, [token, applyQuestionsData]);
+
+  async function reloadQuestions() {
+    const r = await fetch(`/api/manage/${encodeURIComponent(token)}/questions`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error ?? "Not found");
+    applyQuestionsData(data);
+  }
+
+  async function handleLinkChange(nextSourceId: string) {
+    const previous = questionsSourceId;
+    setQuestionsSourceId(nextSourceId);
+    setLinkError(null);
+    setLinkSaving(true);
+    try {
+      const res = await fetch(`/api/manage/${encodeURIComponent(token)}/link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionsSourceId: nextSourceId || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setQuestionsSourceId(previous);
+        setLinkError(data.error ?? "Could not update the link");
+        return;
+      }
+      await reloadQuestions();
+    } catch {
+      setQuestionsSourceId(previous);
+      setLinkError("Could not update the link");
+    } finally {
+      setLinkSaving(false);
+    }
+  }
 
   function updateQuestion(index: number, updated: EditableQuestion) {
     setQuestions((qs) =>
@@ -247,6 +312,48 @@ export default function ManageQuestionsPage({
       {tab === "questions" ? (
         <>
           <div className="flex-1 px-4 py-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+            {(linkableBusinesses.length > 0 || questionsSourceName || linkedBranchNames.length > 0) && (
+              <div className="mb-4 rounded-2xl border border-ink/10 bg-white p-4">
+                <label className="mb-1.5 block text-xs font-medium text-ink/70">
+                  Shared questions
+                </label>
+                {linkableBusinesses.length > 0 && (
+                  <>
+                    <select
+                      className="input text-base"
+                      value={questionsSourceId}
+                      disabled={linkSaving}
+                      onChange={(e) => void handleLinkChange(e.target.value)}
+                    >
+                      <option value="">This business (own questions)</option>
+                      {linkableBusinesses.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1.5 text-xs text-ink/50">
+                      Branches of the same business can share one question set — edits here
+                      update it for every linked business.
+                    </p>
+                  </>
+                )}
+                {questionsSourceName && (
+                  <p className="mt-2 text-xs text-ink/60">
+                    Currently sharing questions from{" "}
+                    <span className="font-medium text-ink">{questionsSourceName}</span>. Saving
+                    below updates their set.
+                  </p>
+                )}
+                {linkedBranchNames.length > 0 && (
+                  <p className="mt-2 text-xs text-ink/60">
+                    These questions are shared with: {linkedBranchNames.join(", ")}.
+                  </p>
+                )}
+                {linkSaving && <p className="mt-2 text-xs text-ink/50">Updating link…</p>}
+                {linkError && <p className="mt-2 text-sm text-red-600">{linkError}</p>}
+              </div>
+            )}
             {questions.length === 0 ? (
               <div className="rounded-2xl border border-ink/10 bg-white px-4 py-10 text-center text-sm text-ink/60">
                 No questions yet. Tap Add below to create one.

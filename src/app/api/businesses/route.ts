@@ -11,6 +11,7 @@ import {
 } from "@/lib/questions";
 import type { QuestionType } from "@/lib/questionTypes";
 import { scheduleBacklogRefill } from "@/lib/reviewBacklog";
+import { resolveQuestionsSource } from "@/lib/questionsLink";
 import { nanoid } from "nanoid";
 import { and, eq, desc } from "drizzle-orm";
 
@@ -125,10 +126,12 @@ export async function POST(req: NextRequest) {
 
   let copiedQuestions = 0;
   if (source) {
+    // If the source business is linked, copy the shared set it actually uses.
+    const { sourceId } = await resolveQuestionsSource(source);
     const sourceQuestions = await db
       .select()
       .from(questions)
-      .where(eq(questions.businessId, source.id))
+      .where(eq(questions.businessId, sourceId))
       .orderBy(questions.position);
 
     if (sourceQuestions.length > 0) {
