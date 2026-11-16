@@ -115,8 +115,6 @@ export function pickRandomQuestions<T extends AlwaysAskable>(
   const shuffledOptional = [...optional].sort(() => Math.random() - 0.5);
 
   const remaining = Math.max(0, n - mandatory.length);
-  const picked = [...mandatory, ...shuffledOptional.slice(0, remaining)];
-
-  // Light shuffle so the mandatory question isn't always first in the UI.
-  return picked.sort(() => Math.random() - 0.5);
+  // Mandatory (alwaysAsk) questions stay first; the rest are shuffled picks.
+  return [...mandatory, ...shuffledOptional.slice(0, remaining)];
 }
