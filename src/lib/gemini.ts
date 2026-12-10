@@ -289,6 +289,7 @@ const BANNED_OPENERS = [
   "Stopped by this place",
   "Tried this place out",
   "Visited this place",
+  "Expecting",
 ] as const;
 
 const BANNED_PHRASES = [
@@ -364,7 +365,9 @@ HARD RULE — NO INVENTED VISIT CONTEXT:
 - Do NOT say when the visit happened: no meal names (breakfast, lunch, dinner, brunch), no time of day (morning, evening, night), no day or weekend, no "last night" / "yesterday"
 - Do NOT say who the reviewer was with: no family, friends, wife, husband, kids, partner, colleagues, no "date" or "date night"
 - Do NOT invent an occasion (birthday, anniversary, celebration, party)
-- Only mention any of these if the customer's own answers clearly state it`;
+- Only mention any of these if the customer's own answers clearly state it
+- Write only about THIS visit — never mention past or earlier visits or experiences, at this business or elsewhere ("last time", "usually", "other dealerships", "in the past"), even if an answer brings them up
+- Never use an expectation contrast ("expecting X, but...", "thought it would be slow, turned out quick", "proved me wrong") — do not describe expecting something bad that turned out good`;
 
 const NO_RETURN_SIGN_OFF = `
 HARD RULE — NO RETURN / REVISIT SIGNOFFS:
@@ -469,7 +472,7 @@ function liteStyleHint(variation: VariationBundle): string {
   return `Indian English, British spelling, no American slang. Work in: ${variation.indianTouches
     .slice(0, 2)
     .join("; ")}.
-Do not mention meals, time of day, or who you were with unless the answers say so.`;
+Do not mention meals, time of day, or who you were with unless the answers say so. This visit only — no past visits, and no "expected something bad, turned out good" contrast.`;
 }
 
 function formatRepetitionGuards(recentDrafts: string[]): string {

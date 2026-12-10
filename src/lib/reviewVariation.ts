@@ -58,7 +58,6 @@ export const OPENING_STYLES = [
   "Open with a small moment or detail you noticed",
   "Open with a quick reaction, then the detail behind it",
   "Open with a short fragment, not a full sentence",
-  "Open by comparing it to what you expected",
 ] as const;
 
 /** Sharply different voices so drafts don't all blend into the same casual tone. */
