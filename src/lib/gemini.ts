@@ -381,6 +381,7 @@ WHEN FEEDBACK IS MIXED OR NEGATIVE (low stars, complaints, disappointment):
 - Prefer plain specifics ("wait was long", "food was cold") over insults ("terrible", "worst", "awful", "never again")
 - No profanity, all-caps ranting, or attacks on staff by name
 - State what went wrong plainly without stacking complaints
+- When the answers mix good points with complaints, mention the good points FIRST, then what fell short — never open a mixed/neutral review with the complaint
 - Sentiment label must still match reality (negative stays negative when the visit went poorly)`;
 
 const INDIAN_ENGLISH_REMINDER =
@@ -542,7 +543,7 @@ Do: ${v.dos[0]}
 Don't: ${v.donts[0]}
 ${liteStyleHint(variation)}
 ${returnHint}
-If feedback is negative or mixed: stay truthful but calm — plain specifics, no insults. Do not rewrite a bad visit as praise.
+If feedback is negative or mixed: stay truthful but calm — plain specifics, no insults. Do not rewrite a bad visit as praise. For mixed feedback, mention the positives first, then the complaint.
 
 Respond ONLY with JSON: {"draftText":"...","sentiment":"positive|neutral|negative"}`;
 }
@@ -915,7 +916,7 @@ export async function draftBacklogReviewWithGemini(
       ? "Write a positive review. Friendly, simple everyday speech. No I'll-be-back closer."
       : sentiment === "negative"
         ? "Write a constructive negative review. Calm and specific (e.g. wait was long), not insulting. Do not praise the visit."
-        : "Write a mixed/neutral review. Okay but not great — something average about service, wait, or value.";
+        : "Write a mixed/neutral review. Mention what was good first, then what was just okay (service, wait, or value).";
 
   const fullPrompt = `You are drafting a Google review for this business, written by an Indian customer, to keep as a standby fallback.
 Target sentiment for THIS draft: ${sentiment}

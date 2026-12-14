@@ -182,8 +182,12 @@ const ANSWER_COMPLAINT =
   /\b(not|no|never|bad|poor|slow|late|cold|dirty|rude|costly|expensive|overpriced|average|okay|ok|improve|issue|problem|complain\w*|disappoint\w*|wait(?:ed|ing)?)\b/i;
 const LOW_RATING = /^\s*[1-3](?:\s*\/\s*5|\s*stars?)?\s*$/i;
 
+export function answerReadsAsComplaint(answer: string): boolean {
+  return LOW_RATING.test(answer) || ANSWER_COMPLAINT.test(answer);
+}
+
 function answersHaveComplaint(answers: string[]): boolean {
-  return answers.some((a) => LOW_RATING.test(a) || ANSWER_COMPLAINT.test(a));
+  return answers.some(answerReadsAsComplaint);
 }
 
 function dropInventedSentences(

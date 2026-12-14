@@ -1,3 +1,5 @@
+import { answerReadsAsComplaint } from "@/lib/reviewHumanize";
+
 export type QA = { question: string; answer: string };
 
 export type LengthMode = "single" | "two_liner" | "medium" | "long" | "two_paragraph";
@@ -352,8 +354,12 @@ export function pickVariation(qas: QA[]): VariationBundle {
         ? 2 + Math.floor(Math.random() * 2)
         : 2;
   // Bare ratings ("5/5") give the model nothing concrete to open with, so they go last.
+  // Complaint answers go after positive ones so a mixed review opens on the good
+  // part — the lead answer drives the "Opening ... about this answer" instruction.
+  const nonBare = answerOrder.filter((qa) => !isBareRating(qa.answer));
   const byContent = [
-    ...answerOrder.filter((qa) => !isBareRating(qa.answer)),
+    ...nonBare.filter((qa) => !answerReadsAsComplaint(qa.answer)),
+    ...nonBare.filter((qa) => answerReadsAsComplaint(qa.answer)),
     ...answerOrder.filter((qa) => isBareRating(qa.answer)),
   ];
   const featured = byContent.slice(0, featureCount);

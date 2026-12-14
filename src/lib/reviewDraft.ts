@@ -1,6 +1,7 @@
 type QA = { question: string; answer: string };
 
 import { pickHighlightTheme } from "@/lib/reviewThemes";
+import { answerReadsAsComplaint } from "@/lib/reviewHumanize";
 
 type DraftResult = {
   draftText: string;
@@ -20,9 +21,15 @@ export function draftReview(
     reviewThemes?: string[] | null;
   }
 ): DraftResult {
-  const sentences = qas
-    .map((qa) => formatQaSentence(qa))
-    .filter(Boolean);
+  const formatted = qas
+    .map((qa) => ({ sentence: formatQaSentence(qa), complaint: answerReadsAsComplaint(qa.answer) }))
+    .filter((s) => s.sentence);
+
+  // Mixed feedback reads better positive-first: complaints go after the good lines.
+  const sentences = [
+    ...formatted.filter((s) => !s.complaint),
+    ...formatted.filter((s) => s.complaint),
+  ].map((s) => s.sentence);
 
   if (sentences.length === 0) {
     const themes = (context?.reviewThemes ?? []).filter((t) => t.trim());
