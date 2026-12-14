@@ -9,7 +9,11 @@ import {
   isRazorpayConfigured,
   verifySubscriptionPaymentSignature,
 } from "@/lib/razorpay";
-import { applySubscriptionSnapshot, confirmPaidSubscriptionFromRazorpay } from "@/lib/subscriptionSync";
+import {
+  applySubscriptionSnapshot,
+  confirmPaidSubscriptionFromRazorpay,
+  SubscriptionBindingError,
+} from "@/lib/subscriptionSync";
 import { eq } from "drizzle-orm";
 
 async function loadByToken(token: string) {
@@ -77,7 +81,15 @@ export async function POST(
         return NextResponse.json({ error: "Invalid payment signature" }, { status: 400 });
       }
 
-      const updated = await confirmPaidSubscriptionFromRazorpay(business.id, subscriptionId);
+      let updated;
+      try {
+        updated = await confirmPaidSubscriptionFromRazorpay(business.id, subscriptionId);
+      } catch (err) {
+        if (err instanceof SubscriptionBindingError) {
+          return NextResponse.json({ error: err.message }, { status: 403 });
+        }
+        throw err;
+      }
       return NextResponse.json({
         ok: true,
         ...billingPublicStatus(updated ?? business),

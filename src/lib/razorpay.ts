@@ -81,6 +81,7 @@ export type RazorpaySubscription = {
   current_end?: number | null;
   charge_at?: number | null;
   short_url?: string | null;
+  notes?: Record<string, string>;
 };
 
 export async function createRazorpaySubscription(
@@ -162,8 +163,10 @@ export async function verifyWebhookSignature(
 ): Promise<boolean> {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!secret) {
-    // Allow in test if webhook secret not set yet — still prefer setting it.
-    return true;
+    // Fail closed — accepting an unsigned webhook would let anyone grant
+    // billing status to any business.
+    console.error("RAZORPAY_WEBHOOK_SECRET is not set; rejecting webhook");
+    return false;
   }
   if (!signature) return false;
   const { createHmac, timingSafeEqual } = await import("node:crypto");

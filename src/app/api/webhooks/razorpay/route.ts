@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { businesses } from "@/db/schema";
-import { verifyWebhookSignature, type RazorpaySubscription } from "@/lib/razorpay";
+import {
+  fetchRazorpaySubscription,
+  verifyWebhookSignature,
+  type RazorpaySubscription,
+} from "@/lib/razorpay";
 import { applySubscriptionSnapshot } from "@/lib/subscriptionSync";
 import { eq } from "drizzle-orm";
 
@@ -56,19 +60,18 @@ export async function POST(req: NextRequest) {
   }
 
   // Keep status in sync for charge / activate / halt / cancel events.
-  if (
-    event.startsWith("subscription.") ||
-    event === "subscription.charged" ||
-    event === "subscription.activated" ||
-    event === "subscription.authenticated" ||
-    event === "subscription.pending" ||
-    event === "subscription.halted" ||
-    event === "subscription.cancelled" ||
-    event === "subscription.completed" ||
-    event === "subscription.paused" ||
-    event === "subscription.resumed"
-  ) {
-    await applySubscriptionSnapshot(business.id, sub, {
+  if (event.startsWith("subscription.")) {
+    // Never trust the payload entity — re-fetch the authoritative
+    // subscription state from Razorpay before mutating billing.
+    const fresh = await fetchRazorpaySubscription(sub.id);
+
+    // Subscriptions are pinned to one business via notes at creation;
+    // ignore events that don't belong to the matched business.
+    if (fresh.notes?.businessId && fresh.notes.businessId !== business.id) {
+      return NextResponse.json({ ok: true, mismatched: true });
+    }
+
+    await applySubscriptionSnapshot(business.id, fresh, {
       extendPaidUntilYears: event === "subscription.charged" ? 1 : undefined,
     });
   }

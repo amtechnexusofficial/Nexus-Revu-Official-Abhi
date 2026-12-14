@@ -10,6 +10,14 @@ import { eq } from "drizzle-orm";
 const ACTIVE = new Set(["active", "authenticated"]);
 const TERMINAL = new Set(["cancelled", "completed", "expired"]);
 
+/** Thrown when a Razorpay subscription's notes pin it to a different business. */
+export class SubscriptionBindingError extends Error {
+  constructor(message = "This subscription doesn't belong to this business") {
+    super(message);
+    this.name = "SubscriptionBindingError";
+  }
+}
+
 export async function applySubscriptionSnapshot(
   businessId: string,
   sub: RazorpaySubscription,
@@ -69,6 +77,12 @@ export async function confirmPaidSubscriptionFromRazorpay(
   subscriptionId: string
 ) {
   const sub = await fetchRazorpaySubscription(subscriptionId);
+  // The checkout signature proves payment happened — it does NOT prove which
+  // business the subscription was created for. Verify the binding before
+  // crediting this business, or one payment could activate many businesses.
+  if (sub.notes?.businessId !== businessId) {
+    throw new SubscriptionBindingError();
+  }
   return applySubscriptionSnapshot(businessId, sub, {
     extendPaidUntilYears: 1,
     forcePaidAfterCheckout: true,
