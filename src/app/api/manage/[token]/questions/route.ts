@@ -6,6 +6,7 @@ import {
   type IncomingQuestion,
 } from "@/lib/questions";
 import { billingPublicStatus } from "@/lib/billing";
+import { getSessionAdminId } from "@/lib/auth";
 import { replaceBusinessQuestions } from "@/lib/replaceQuestions";
 import {
   listLinkableBusinesses,
@@ -33,13 +34,16 @@ export async function GET(
   // A linked branch reads the shared question set of its source business.
   const { sourceId, sourceName, linked } = await resolveQuestionsSource(business);
 
+  const sessionAdminId = await getSessionAdminId();
+  const isAdmin = sessionAdminId === business.adminId;
+
   const [rows, linkableBusinesses, linkedBranchNames] = await Promise.all([
     db
       .select()
       .from(questions)
       .where(eq(questions.businessId, sourceId))
       .orderBy(questions.position),
-    listLinkableBusinesses(business.adminId, business.id),
+    isAdmin ? listLinkableBusinesses(business.adminId, business.id) : Promise.resolve([]),
     listLinkedBranchNames(business.id),
   ]);
 
